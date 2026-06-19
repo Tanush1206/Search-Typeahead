@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Typeahead · Search Suggestions</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --panel-2: #1d212d;
+    --line: #2a2f3d;
+    --text: #e6e8ee;
+    --muted: #8b91a3;
+    --accent: #5b8cff;
+    --accent-soft: rgba(91, 140, 255, 0.14);
+    --hit: #4ad07d;
+    --miss: #ff7a7a;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans);
+    line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+  header.h { margin-bottom: 28px; }
+  .kicker {
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--accent); margin-bottom: 8px;
+  }
+  h1 { font-size: 28px; margin: 0 0 6px; font-weight: 650; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0; }
+
+  /* search box */
+  .search-shell { position: relative; margin-top: 28px; }
+  .search-row { display: flex; gap: 10px; }
+  .search-box {
+    flex: 1; position: relative; display: flex; align-items: center;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 0 14px; transition: border-color .15s, box-shadow .15s;
+  }
+  .search-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .search-box svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+  #q {
+    flex: 1; background: transparent; border: none; outline: none; color: var(--text);
+    font-size: 17px; padding: 15px 12px; font-family: var(--sans);
+  }
+  #q::placeholder { color: var(--muted); }
+  .btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 12px;
+    padding: 0 22px; font-size: 15px; font-weight: 600; cursor: pointer;
+    font-family: var(--sans); transition: filter .15s;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: translateY(1px); }
+
+  /* suggestion dropdown */
+  .dropdown {
+    position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 20;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.45); display: none;
+  }
+  .dropdown.show { display: block; }
+  .sug {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 16px; cursor: pointer; border-bottom: 1px solid var(--line);
+  }
+  .sug:last-child { border-bottom: none; }
+  .sug.active, .sug:hover { background: var(--accent-soft); }
+  .sug .qtext { font-size: 15px; }
+  .sug .qtext b { color: var(--accent); font-weight: 700; }
+  .sug .count { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .sug-empty { padding: 14px 16px; color: var(--muted); font-size: 14px; }
+  .src-tag {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    padding: 8px 16px; border-top: 1px solid var(--line); background: var(--panel-2);
+    display: flex; justify-content: space-between;
+  }
+  .src-tag .cache { color: var(--accent); }
+
+  /* dummy response banner */
+  #resp {
+    margin-top: 16px; font-family: var(--mono); font-size: 13px; color: var(--hit);
+    background: rgba(74,208,125,0.08); border: 1px solid rgba(74,208,125,0.25);
+    border-radius: 10px; padding: 12px 14px; display: none;
+  }
+  #resp.show { display: block; }
+
+  /* panels grid */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 36px; }
+  @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px;
+  }
+  .card h2 {
+    font-size: 13px; text-transform: uppercase; letter-spacing: 0.12em;
+    color: var(--muted); margin: 0 0 14px; font-weight: 600; font-family: var(--mono);
+  }
+  .trend-item, .stat-row {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 14px;
+  }
+  .trend-item:last-child, .stat-row:last-child { border-bottom: none; }
+  .trend-rank { font-family: var(--mono); color: var(--accent); margin-right: 10px; }
+  .trend-q { flex: 1; }
+  .trend-meta, .stat-val { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .stat-val b { color: var(--text); font-weight: 600; }
+
+  /* cache debug */
+  .debug-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .debug-row input {
+    flex: 1; background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 9px 12px; font-family: var(--mono); font-size: 13px; outline: none;
+  }
+  .debug-row button {
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 0 14px; cursor: pointer; font-size: 13px;
+  }
+  .debug-out { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: pre-wrap; line-height: 1.7; }
+  .pill { padding: 1px 8px; border-radius: 99px; font-weight: 700; }
+  .pill.HIT { color: var(--hit); background: rgba(74,208,125,0.12); }
+  .pill.MISS { color: var(--miss); background: rgba(255,122,122,0.12); }
+  .foot { margin-top: 30px; color: var(--muted); font-size: 12px; font-family: var(--mono); text-align: center; }
+  kbd { font-family: var(--mono); background: var(--panel-2); border: 1px solid var(--line);
+        border-radius: 5px; padding: 1px 6px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="h">
+    <div class="kicker">Search Typeahead</div>
+    <h1>Find it before you finish typing</h1>
+    <p class="sub">Prefix suggestions ranked by popularity &amp; recency · cache-backed · distributed via consistent hashing</p>
+  </header>
+
+  <div class="search-shell">
+    <div class="search-row">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="q" autocomplete="off" placeholder="Try “iph”, “java”, “best”…" aria-label="Search" />
+      </div>
+      <button class="btn" id="go">Search</button>
+    </div>
+    <div class="dropdown" id="dd"></div>
+  </div>
+
+  <div id="resp"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Trending now</h2>
+      <div id="trending"><div class="sug-empty">Submit some searches to see trends.</div></div>
+    </div>
+    <div class="card">
+      <h2>System metrics</h2>
+      <div id="stats"><div class="sug-empty">Loading…</div></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Cache routing debug · consistent hashing</h2>
+    <div class="debug-row">
+      <input id="dbgPrefix" placeholder="prefix e.g. iph" value="iph" />
+      <button id="dbgBtn">Inspect</button>
+    </div>
+    <div class="debug-out" id="dbgOut">Enter a prefix to see which cache node owns it.</div>
+  </div>
+
+  <div class="foot">
+    <kbd>↑</kbd> <kbd>↓</kbd> navigate · <kbd>Enter</kbd> search · debounced 120ms
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const q = $("#q"), dd = $("#dd"), resp = $("#resp");
+let activeIdx = -1, currentSug = [], debounceTimer = null;
+
+function escapeHtml(s){ return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function renderSuggestions(prefix, data){
+  currentSug = data.suggestions || [];
+  activeIdx = -1;
+  if(!prefix){ dd.classList.remove("show"); return; }
+  if(currentSug.length === 0){
+    dd.innerHTML = `<div class="sug-empty">No suggestions for “${escapeHtml(prefix)}”.</div>`;
+    dd.classList.add("show"); return;
+  }
+  let html = currentSug.map((s,i) => {
+    const safe = escapeHtml(s.query);
+    const bolded = safe.replace(new RegExp("^("+escapeHtml(prefix).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","i"), "<b>$1</b>");
+    return `<div class="sug" data-i="${i}" data-q="${safe}">
+      <span class="qtext">${bolded}</span>
+      <span class="count">${s.count.toLocaleString()}</span></div>`;
+  }).join("");
+  const src = data.source === "cache" ? `<span class="cache">⚡ cache hit · ${data.cache_node}</span>` : `store · ${data.cache_node||""}`;
+  html += `<div class="src-tag"><span>${currentSug.length} suggestions</span><span>${src}</span></div>`;
+  dd.innerHTML = html;
+  dd.classList.add("show");
+  dd.querySelectorAll(".sug").forEach(el => {
+    el.addEventListener("click", () => { q.value = el.dataset.q; submitSearch(); });
+  });
+}
+
+async function fetchSuggest(prefix){
+  if(!prefix){ dd.classList.remove("show"); return; }
+  try{
+    const r = await fetch(`/suggest?q=${encodeURIComponent(prefix)}`);
+    const data = await r.json();
+    renderSuggestions(prefix, data);
+  }catch(e){ dd.innerHTML = `<div class="sug-empty">Error fetching suggestions.</div>`; dd.classList.add("show"); }
+}
+
+q.addEventListener("input", () => {
+  clearTimeout(debounceTimer);
+  const prefix = q.value.trim();
+  debounceTimer = setTimeout(() => fetchSuggest(prefix), 120);
+});
+
+q.addEventListener("keydown", (e) => {
+  const items = dd.querySelectorAll(".sug");
+  if(e.key === "ArrowDown"){ e.preventDefault(); activeIdx = Math.min(activeIdx+1, items.length-1); paintActive(items); }
+  else if(e.key === "ArrowUp"){ e.preventDefault(); activeIdx = Math.max(activeIdx-1, 0); paintActive(items); }
+  else if(e.key === "Enter"){
+    if(activeIdx >= 0 && currentSug[activeIdx]) q.value = currentSug[activeIdx].query;
+    submitSearch();
+  } else if(e.key === "Escape"){ dd.classList.remove("show"); }
+});
+
+function paintActive(items){
+  items.forEach((el,i) => el.classList.toggle("active", i===activeIdx));
+  if(activeIdx>=0 && items[activeIdx]) items[activeIdx].scrollIntoView({block:"nearest"});
+}
+
+$("#go").addEventListener("click", submitSearch);
+
+async function submitSearch(){
+  const query = q.value.trim();
+  if(!query) return;
+  dd.classList.remove("show");
+  try{
+    const r = await fetch("/search", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({query})
+    });
+    const data = await r.json();
+    resp.textContent = `POST /search → ${JSON.stringify(data)}  ·  “${query}” recorded`;
+    resp.classList.add("show");
+    setTimeout(refreshPanels, 300);
+  }catch(e){ resp.textContent = "Search failed."; resp.classList.add("show"); }
+}
+
+document.addEventListener("click", (e) => {
+  if(!e.target.closest(".search-shell")) dd.classList.remove("show");
+});
+
+async function refreshPanels(){
+  try{
+    const t = await (await fetch("/trending?limit=8")).json();
+    const tr = t.trending || [];
+    $("#trending").innerHTML = tr.length ? tr.map((x,i) =>
+      `<div class="trend-item"><span><span class="trend-rank">${String(i+1).padStart(2,"0")}</span><span class="trend-q">${escapeHtml(x.query)}</span></span>
+       <span class="trend-meta">recent ${x.recent} · all-time ${x.count.toLocaleString()}</span></div>`
+    ).join("") : `<div class="sug-empty">Submit some searches to see trends.</div>`;
+  }catch(e){}
+  try{
+    const s = await (await fetch("/stats")).json();
+    $("#stats").innerHTML = `
+      <div class="stat-row"><span>Queries indexed</span><span class="stat-val"><b>${s.queries_indexed.toLocaleString()}</b></span></div>
+      <div class="stat-row"><span>Suggest p95</span><span class="stat-val"><b>${s.suggest_latency_ms.p95}</b> ms</span></div>
+      <div class="stat-row"><span>Suggest avg</span><span class="stat-val"><b>${s.suggest_latency_ms.avg}</b> ms</span></div>
+      <div class="stat-row"><span>Cache hit rate</span><span class="stat-val"><b>${(s.cache.hit_rate*100).toFixed(1)}</b>%</span></div>
+      <div class="stat-row"><span>Searches buffered</span><span class="stat-val"><b>${s.batch.total_submissions.toLocaleString()}</b></span></div>
+      <div class="stat-row"><span>Store writes</span><span class="stat-val"><b>${s.batch.total_store_writes.toLocaleString()}</b></span></div>
+      <div class="stat-row"><span>Write reduction</span><span class="stat-val"><b>${(s.batch.write_reduction_ratio*100).toFixed(1)}</b>%</span></div>`;
+  }catch(e){}
+}
+
+$("#dbgBtn").addEventListener("click", async () => {
+  const p = $("#dbgPrefix").value.trim();
+  if(!p) return;
+  const d = await (await fetch(`/cache/debug?prefix=${encodeURIComponent(p)}`)).json();
+  $("#dbgOut").innerHTML =
+    `prefix    : ${escapeHtml(d.prefix)}\n` +
+    `cache key : ${escapeHtml(d.cache_key)}\n` +
+    `owner     : ${d.owner_node}\n` +
+    `status    : <span class="pill ${d.status}">${d.status}</span>\n` +
+    `ring nodes: ${d.ring_nodes.join(", ")}`;
+});
+
+refreshPanels();
+setInterval(refreshPanels, 5000);
+</script>
+</body>
+</html>
