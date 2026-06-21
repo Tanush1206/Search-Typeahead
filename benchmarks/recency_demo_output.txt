@@ -1,0 +1,20 @@
+========================================================
+  RECENCY-AWARE RANKING DEMO
+========================================================
+
+BASIC ranking (all-time count only) would always put 'iphone 15' first.
+
+[ENHANCED, t=0: spike just happened]
+  'iphone 15'   (historic) score =       85,000
+  'iphone flash'(spike)    score =    2,000,045
+  /suggest 'iphone' top-3  = ['iphone flash', 'iphone 15']
+  -> spike temporarily outranks the historic favourite (recency boost)
+
+[ENHANCED, t=+16s: ~8 half-lives later]
+  'iphone 15'   (historic) score =       85,000
+  'iphone flash'(spike)    score =        7,858
+  /suggest 'iphone' top-3  = ['iphone 15', 'iphone flash']
+  -> spike has decayed; 'iphone 15' is back on top (no permanent over-ranking)
+
+Trending (decayed recent activity) right after the burst:
+   iphone flash     recent=40.00 all-time=45

@@ -1,0 +1,34 @@
+============================================================
+  SEARCH TYPEAHEAD - PERFORMANCE REPORT
+============================================================
+
+## Benchmark 1: Suggest latency (cold store vs warm cache)
+
+  cold (store) : n=  10  avg=17.729ms  p95=61.080ms
+  warm (cache) : n=2000  avg=1.145ms  p95=1.307ms
+  => cache ~15.5x faster on average
+
+## Benchmark 2: Cache hit rate under skewed prefix workload
+
+  requests issued : 3000
+  cache hit rate  : 91.8%  (hits=4600, misses=410)
+     cache-node-1: hits=53 misses=93 keys=93
+     cache-node-2: hits=2396 misses=91 keys=91
+     cache-node-3: hits=1529 misses=91 keys=91
+     cache-node-4: hits=622 misses=135 keys=135
+
+## Benchmark 3: Batch write reduction
+
+  submissions sent    : 1000
+  actual store writes : 6
+  write reduction     : 99.4%
+
+## Benchmark 4: Consistent hashing distribution
+
+     cache-node-2:  162 ################################
+     cache-node-3:  145 #############################
+     cache-node-4:  213 ##########################################
+     cache-node-1:  156 ###############################
+  load spread (max-min)/avg = 0.40
+
+Done.
